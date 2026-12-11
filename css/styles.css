@@ -904,3 +904,11 @@ h1 svg, #showcase svg { display: block; overflow: visible; width:100%; }
   .hud-pill { padding:5px; }
 }
 .steer-pad button { touch-action:none; }
+
+.float-popup {
+  font-size:clamp(1.06rem,3.1vh,1.8rem);
+  font-weight:400;
+  text-shadow:0 3px #151135,0 5px 8px #10083180;
+  -webkit-text-stroke: .14em #181438;
+  paint-order:stroke fill;
+}
