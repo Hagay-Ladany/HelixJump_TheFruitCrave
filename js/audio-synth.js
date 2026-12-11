@@ -128,10 +128,16 @@ class ArcadeAudio {
     }
   }
 
-  buff() {
-    [523, 659, 784, 1046].forEach((f, i) => {
-      setTimeout(() => this.playTone(f, 0.09, 'square', 0.08), i * 55);
-    });
+  pickup(type) {
+    // Preserve the tracker backing. Give each item a short distinct cue.
+    const notes = {
+      apple:[659,988,1318], banana:[392,523,659,784,1046], choco:[988,740,988],
+      diamond:[784,1175,1568,1976], rotten:[294,220,147], cockroach:[196,131,98]
+    }[type];
+    const tone = type==='diamond' ? 'sine' : type==='banana' ? 'square' : 'triangle';
+    notes.forEach((f,i) => setTimeout(() => {
+      if (!this.paused && this.currentTrack) this.playTone(f,.13,tone,tone==='square' ? .06 : .115);
+    },i*53));
   }
 
   damage() {

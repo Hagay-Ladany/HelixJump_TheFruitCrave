@@ -164,9 +164,10 @@
       <div class="help-list">
         <div class="help-item"><strong>🎯 Goal:</strong> Swipe or drag left and right, or use A/D or the arrow keys. Drop through gaps to reach the bottom before time runs out. Avoid red stripes and enemies. Press P or Esc to pause.</div>
         <div class="help-item"><strong>🔥 Super Smash Combo:</strong> Drop cleanly through 3+ floors without landing to ignite Super Smash—your next landing shatters the entire floor below, even danger stripes!</div>
-        <div class="help-item"><strong>🍎 Apple:</strong> +1 Heart (up to 5) &nbsp;|&nbsp; <strong>🍌 Banana:</strong> Turbo Speed & clears Cockroach debuff.</div>
+        <div class="help-item"><strong>🍎 Apple:</strong> +1 Heart (up to 5) &nbsp;|&nbsp; <strong>🍌 Banana:</strong> Turbo speed and clears slow and heavy effects.</div>
         <div class="help-item"><strong>🍫 Chocolate:</strong> +5 Seconds &nbsp;|&nbsp; <strong>💎 Diamond:</strong> Drill Mode (smashes 5 floors & destroys enemies!).</div>
-        <div class="help-item"><strong>🤢 Rotten / 🪳 Cockroach:</strong> Slow/heavy debuffs—avoid or grab a Banana!</div>
+        <div class="help-item"><strong>🤢 Rotten / 🪳 Cockroach:</strong> Slows your bounce. Grab a banana to recover!</div>
+        <div class="help-item"><strong>🦇 Bats and monsters</strong> patrol at different heights. Dodge the bats overhead and the green monsters on the tiles.</div>
         <div class="help-item"><strong>🌪️ Level 6 — The Blender Boss:</strong> Land or drill onto all 4 glowing crystals while dodging spinning blades and ghosts to win!</div>
       </div>
       <button id="btn-close-help" class="primary-btn">Got It!</button>
@@ -254,6 +255,8 @@
   <script src="js/audio-synth.js"></script>
   <script src="js/landscape.js"></script>
   <script src="js/showcase.js"></script>
+  <script src="js/bounce.js"></script>
+  <script src="js/critters.js"></script>
   <script src="js/arcade-art.js"></script>
   <script>
     'use strict';
@@ -265,15 +268,19 @@
       PHYSICS: {
         TARGET_FPS: 60,
         TARGET_FRAME_TIME: 1000 / 60,
-        MAX_DELTA_TIME: 3.0,
+        MAX_DELTA_TIME: 6,
+        STEP: .5,
+        RADIUS: .46,
+        RESTITUTION: .74,
+        TOP: .385,
         CAMERA_SMOOTHING: 0.14,
         BASE_GRAVITY: 0.0125,
-        JUMP_FORCE: 0.235,
+        JUMP_FORCE: 0.218,
         MAX_VELOCITY: -0.78,
         FAST_GRAVITY_MULT: 2.35,
-        FAST_JUMP_MULT: 1.52,
+        FAST_JUMP_MULT: 1.67,
         SLOW_GRAVITY: 0.0055,
-        SLOW_JUMP: 0.24,
+        SLOW_JUMP: 0.13,
         DRILL_GRAVITY: 0.032,
         COCKROACH_MULT: 0.35
       },
@@ -381,8 +388,7 @@
         this.hasCockroachDebuff = false;
         this.superSmashReady = false;
         this.shakeIntensity = 0;
-        this.squashY = 1.0;
-        this.bounceChopPhase = 0;
+        this.accumulator = 0;
         this.contactShadow = null;
 
         // Input state
@@ -409,8 +415,9 @@
         this.levelResources = new Set();
         this.burstGeo = new THREE.BoxGeometry(.115,.115,.115);
         this.burstMaterials = new Map();
-        this.splatGeo = new THREE.RingGeometry(.32,.4,16);
-        this.splatMat = new THREE.MeshBasicMaterial({color:0xffef83, transparent:true, opacity:.8, depthWrite:false});
+        this.effectMaterials = new Map();
+        this.splatGeo = new THREE.RingGeometry(.33,.392,36);
+        this.splatMat = new THREE.MeshBasicMaterial({color:0xffffdf, transparent:true, opacity:.8, depthWrite:false});
 
         this.lastFrameTime = performance.now();
         this.rafId = null;
@@ -464,8 +471,8 @@
 
           // 3D Contact Shadow Disc beneath the fruit hero for crisp depth perception
           this.contactShadow = new THREE.Mesh(
-            new THREE.CircleGeometry(0.46, 20),
-            new THREE.MeshBasicMaterial({ color: 0x050814, transparent: true, opacity: 0.45, depthWrite: false })
+            new THREE.PlaneGeometry(1.23,1.23),
+            new THREE.MeshBasicMaterial({ map: ArcadeArt.shadowTexture(), color: 0x140837, transparent: true, opacity: 0.45, depthWrite: false })
           );
           this.contactShadow.rotation.x = -Math.PI / 2;
           this.contactShadow.position.set(0, 0.42, CONFIG.PLAYER_ORBIT_Z);
@@ -474,8 +481,8 @@
           // Motion Trail Pool
           for (let i = 0; i < 10; i++) {
             const dot = new THREE.Mesh(
-              new THREE.SphereGeometry(0.18 * (1 - i / 11), 8, 8),
-              new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0 })
+              new THREE.SphereGeometry(0.27 * (1 - i / 11), 8, 8),
+              new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0, depthWrite:false })
             );
             this.scene.add(dot);
             this.trailDots.push(dot);
@@ -725,11 +732,13 @@
         this.drillFloors = 0;
         this.hasCockroachDebuff = false;
         this.superSmashReady = false;
-        this.ballY = 2.1;
-        this.camera.position.y = this.ballY + 5.7;
+        this.ballY = 3.28;
+        this.ripple = null;
+        this.motion = new BounceMotion();
+        this.clock = 0;
+        this.accumulator = 0;
+        this.camera.position.y = 7.55;
         this.shakeIntensity = 0;
-        this.bounceChopPhase = 0;
-        this.squashY = 1;
         this.trailDots.forEach(dot => { dot.material.opacity = 0; });
         this.ballVel = 0;
         this.maxDepthFloor = 0;
@@ -741,6 +750,7 @@
         const lvlCfg = CONFIG.LEVELS[levelNum - 1];
         this.timeLeft = lvlCfg.maxTime;
         document.getElementById('vignette-fx').classList.remove('damage','smash','stress');
+        this.lastFrameTime = performance.now();
         this.state = 'playing';
         this.audio.setPaused(false);
         this.audio.startMusic(levelNum);
@@ -790,11 +800,14 @@
         const segCount = CONFIG.SEGMENTS_PER_FLOOR;
         const segAngle = (Math.PI * 2) / segCount;
         const segGeo = ArcadeArt.wedgeGeometry(CONFIG.TOWER_RADIUS_INNER, CONFIG.TOWER_RADIUS_OUTER, segAngle);
-        const safeMaterials = lvlCfg.palette.map(color => ArcadeArt.tileMaterial(color));
+        const safeMaterials = lvlCfg.palette.map(color =>
+          [-1,0,1].map(dir => ArcadeArt.tileMaterial(color,false,dir)));
+        const textures = new Map([['shadow',ArcadeArt.shadowTexture()]]);
         const dangerMat = ArcadeArt.tileMaterial(0xff0000, true);
         const trimMat = new THREE.MeshBasicMaterial({color:lvlCfg.trimColor});
         const collar = new THREE.TorusGeometry(1.18, .055, 8, 32);
 
+        this.critters = new Critters();
         const alignedGapStart = Math.floor(Math.random() * segCount);
 
         for (let i = 0; i < lvlCfg.floors; i++) {
@@ -824,7 +837,7 @@
           const gapSet = new Set();
           for (let g = 0; g < gapSize; g++) gapSet.add((gapStart + g) % segCount);
 
-          const safeMat = safeMaterials[i % safeMaterials.length];
+          const variants = safeMaterials[i % safeMaterials.length];
           const segments = [];
           let dangerPlaced = 0;
 
@@ -833,7 +846,8 @@
             const isDanger = (i > 0) && (dangerPlaced < 2) && (Math.random() < diffCfg.dangerChance);
             if (isDanger) dangerPlaced++;
 
-            const mesh = new THREE.Mesh(segGeo, isDanger ? dangerMat : safeMat);
+            const arrow = gapSet.has((s+1)%segCount) ? 1 : gapSet.has((s+segCount-1)%segCount) ? -1 : 0;
+            const mesh = new THREE.Mesh(segGeo, isDanger ? dangerMat : variants[1+arrow]);
             mesh.rotation.y = s * segAngle;
             mesh.receiveShadow = true;
             mesh.castShadow = true;
@@ -843,15 +857,15 @@
 
           // Collectibles
           const pickups = [];
-          if (i > 0) {
+          {
             const safeSegs = segments.filter(s => !s.isDanger);
-            if (safeSegs.length > 0 && Math.random() < 0.42) {
-              const pickSeg = safeSegs[Math.floor(Math.random() * safeSegs.length)];
-              const type = this.rollCollectibleType();
-              const model = ArcadeArt.createPickupModel(type);
+            if (safeSegs.length > 0 && (i === 0 || Math.random() < .55)) {
+              const pickSeg = i === 0 ? safeSegs.find(seg => seg.index === 10) : safeSegs[Math.floor(Math.random()*safeSegs.length)];
+              const type = i === 0 ? (levelNum%2 ? 'apple' : 'banana') : this.rollCollectibleType();
+              const model = ArcadeArt.createPickupModel(type,textures);
               const midAng = (pickSeg.angleStart + pickSeg.angleEnd) / 2;
               const radius = 2.08;
-              model.position.set(Math.cos(midAng) * radius, 0.92, -Math.sin(midAng) * radius);
+              model.position.set(Math.cos(midAng) * radius, 0, -Math.sin(midAng) * radius);
               floorGroup.add(model);
               pickups.push({ type, angle: midAng, mesh: model, collected: false });
               if (type === 'apple' || type === 'banana') {
@@ -861,31 +875,28 @@
             }
           }
 
-          // Enemies (Monsters, Bats, or Level 6 Flying Ghosts)
           const enemies = [];
-          if (i > 1) {
-            if (lvlCfg.isBossLevel) {
-              if (Math.random() < 0.24) {
-                const ghost = ArcadeArt.createEnemyModel('ghost', levelNum);
-                const ang = Math.random() * Math.PI * 2;
-                ghost.position.set(Math.cos(ang) * 2.25, 1.35, -Math.sin(ang) * 2.25);
-                floorGroup.add(ghost);
-                enemies.push({ type: 'ghost', angle: ang, speed: (Math.random() < 0.5 ? 1 : -1) * 0.024, radius: 2.25, yOffset: 1.35, mesh: ghost, alive: true });
+          if (lvlCfg.isBossLevel) {
+            if (i > 1 && Math.random() < .24) enemies.push(this.critters.create('ghost',floorGroup,segments));
+          } else {
+            // Bats favour the upper half of the tower and never share a deck
+            // with a ground patrol. Give the opening bounce a clear flight path.
+            const upper = i < lvlCfg.floors*.55;
+            const bat = i > 0 && levelNum > 1 && (i === 1 ||
+              Math.random() < diffCfg.batChance*(upper ? 1.8 : .55));
+            if (bat) {
+              enemies.push(this.critters.create('bat',floorGroup,segments));
+            } else if (i > 1 && (i === 2 || Math.random() < diffCfg.monsterChance)) {
+              const guard = this.critters.create('monster',floorGroup,segments);
+              if (pickups.length) {
+                // Leave the collectible's tile free so it never masks the guard.
+                let a = pickups[0].angle;
+                if (a < guard.start) a += 2*Math.PI;
+                if (a-guard.start > guard.end-a) guard.end = a-.54;
+                else guard.start = a+.54;
+                guard.angle = (guard.start+guard.end)/2;
               }
-            } else {
-              if (Math.random() < diffCfg.monsterChance) {
-                const monster = ArcadeArt.createEnemyModel('monster', levelNum);
-                const ang = Math.random() * Math.PI * 2;
-                monster.position.set(Math.cos(ang) * 2.1, 0.55, -Math.sin(ang) * 2.1);
-                floorGroup.add(monster);
-                enemies.push({ type: 'monster', angle: ang, speed: (Math.random() < 0.5 ? 1 : -1) * 0.018, radius: 2.1, yOffset: 0.55, mesh: monster, alive: true });
-              } else if (levelNum > 1 && Math.random() < diffCfg.batChance) {
-                const bat = ArcadeArt.createEnemyModel('bat', levelNum);
-                const ang = Math.random() * Math.PI * 2;
-                bat.position.set(Math.cos(ang) * 2.35, 1.7, -Math.sin(ang) * 2.35);
-                floorGroup.add(bat);
-                enemies.push({ type: 'bat', angle: ang, speed: (Math.random() < 0.5 ? 1 : -1) * 0.035, radius: 2.35, yOffset: 1.7, mesh: bat, alive: true });
-              }
+              enemies.push(guard);
             }
           }
 
@@ -1058,17 +1069,25 @@
           this.rafId = requestAnimationFrame(tick);
           const rawDtMs = now - this.lastFrameTime;
           this.lastFrameTime = now;
-          // DeltaTime normalized to 60fps (PR #7)
-          const dt = Math.min(Math.max(rawDtMs / CONFIG.PHYSICS.TARGET_FRAME_TIME, 0.05), CONFIG.PHYSICS.MAX_DELTA_TIME);
-          const dtSec = dt / CONFIG.PHYSICS.TARGET_FPS;
-
           if (this.state !== 'playing') return;
-          this.update(dt, dtSec);
+          this.advanceFrame(rawDtMs);
           if (this.renderer && this.scene && this.camera) {
             this.renderer.render(this.scene, this.camera);
           }
         };
         this.rafId = requestAnimationFrame(tick);
+      }
+
+      // Fixed 120 Hz simulation. Rendering and DOM work happen once per frame.
+      advanceFrame(elapsedMs) {
+        const cfg = CONFIG.PHYSICS;
+        this.accumulator += THREE.Math.clamp(elapsedMs/cfg.TARGET_FRAME_TIME,0,cfg.MAX_DELTA_TIME);
+        while (this.accumulator + 1e-8 >= cfg.STEP && this.state === 'playing') {
+          this.accumulator -= cfg.STEP;
+          this.clock += cfg.STEP;
+          this.update(cfg.STEP, cfg.STEP/cfg.TARGET_FPS);
+        }
+        this.updateHUD();
       }
 
       update(dt, dtSec) {
@@ -1129,12 +1148,11 @@
         }
 
         const prevY = this.ballY;
-        this.ballVel = Math.max(CONFIG.PHYSICS.MAX_VELOCITY, this.ballVel - gravity * dt);
-        this.ballY += this.ballVel * dt;
+        this.motion.advance(this, gravity, CONFIG.PHYSICS.MAX_VELOCITY, dt);
 
         // 5. Floor, Collectible & Enemy Collisions
         const playerAng = this.getPlayerTowerAngle();
-        const ballRadius = 0.42;
+        const ballRadius = CONFIG.PHYSICS.RADIUS;
 
         for (let i = 0; i < this.floors.length; i++) {
           const floor = this.floors[i];
@@ -1144,36 +1162,35 @@
           if (Math.abs(floor.y - this.ballY) < 16) {
             floor.pickups.forEach(p => {
               if (!p.collected) {
-                p.mesh.rotation.y = -this.towerGroup.rotation.y + Math.sin(performance.now() * .004) * .55;
-                p.mesh.position.y = 0.92 + Math.sin(performance.now() * 0.005 + i) * 0.12;
-                // Pickup collision
-                const dy = Math.abs((floor.y + p.mesh.position.y) - this.ballY);
+                const {icon,shadow} = p.mesh.userData;
+                const phase = this.clock*.078 + i;
+                icon.position.y = 1.095 + Math.sin(phase)*.115;
+                icon.material.rotation = Math.sin(phase*.74)*.14;
+                shadow.material.opacity = .56 - Math.sin(phase)*.14;
+                const dy = Math.abs(floor.y + icon.position.y - this.ballY);
                 const dAng = Math.abs(Math.atan2(Math.sin(playerAng - p.angle), Math.cos(playerAng - p.angle)));
                 if (dy < 0.75 && dAng < 0.34) {
-                  this.collectItem(p, floor.y + 0.7);
+                  this.collectItem(p);
                 }
               }
             });
 
             floor.enemies.forEach(e => {
               if (!e.alive) return;
-              e.angle = this.normAngle(e.angle + e.speed * dt);
-              e.mesh.position.set(Math.cos(e.angle) * e.radius, e.yOffset, -Math.sin(e.angle) * e.radius);
-              e.mesh.rotation.y = e.angle + Math.PI / 2;
-              if (e.type === 'bat' && e.mesh.userData.wL) {
-                const flap = Math.sin(performance.now() * 0.018) * 0.5;
-                e.mesh.userData.wL.rotation.z = Math.PI / 2 + flap;
-                e.mesh.userData.wR.rotation.z = -Math.PI / 2 - flap;
-              }
-              const dy = Math.abs((floor.y + e.yOffset) - this.ballY);
-              const dAng = Math.abs(Math.atan2(Math.sin(playerAng - e.angle), Math.cos(playerAng - e.angle)));
-              if (dy < 0.78 && dAng < 0.32) {
+              this.critters.animate(e,dt,this.clock,this.towerGroup.rotation.y,floor.index === this.maxDepthFloor);
+              // Use the actual moving body, not the wing tips or a fixed patrol height.
+              const pos = e.mesh.position;
+              const dx = pos.x - Math.cos(playerAng)*CONFIG.PLAYER_ORBIT_Z;
+              const dz = pos.z + Math.sin(playerAng)*CONFIG.PLAYER_ORBIT_Z;
+              const dy = floor.y + pos.y - this.ballY;
+              const reach = ballRadius + (e.type === 'bat' ? .255 : .335);
+              if (dx*dx + dz*dz + dy*dy < reach*reach) {
                 if (this.drillFloors > 0 || this.superSmashReady) {
                   e.alive = false;
                   e.mesh.visible = false;
-                  this.spawnBurst(0, floor.y + e.yOffset, CONFIG.PLAYER_ORBIT_Z, 0x38bdf8, 14);
+                  this.spawnBurst(0, floor.y + pos.y, CONFIG.PLAYER_ORBIT_Z, 0x38bdf8, 14);
                   this.addScore(40);
-                  this.showPopup('💥 KO! +40', '#38bdf8');
+                  this.showPopup('💥 KO! +' + Math.floor(40*CONFIG.DIFFICULTY[this.difficulty].multiplier), '#38bdf8');
                   this.audio.smash();
                 } else {
                   this.takeDamage('Hit by an enemy!');
@@ -1182,10 +1199,12 @@
             });
           }
 
+          if (this.state !== 'playing') return;
+
           // Check downward floor landing
-          const surfaceY = floor.y + 0.80;
-          if (this.ballVel < 0 && prevY >= surfaceY - 0.15 && this.ballY <= surfaceY) {
-            const hitSeg = floor.segments.find(s => playerAng >= s.angleStart && playerAng <= s.angleEnd);
+          const surfaceY = floor.y + CONFIG.PHYSICS.TOP + ballRadius;
+          if (this.ballVel < 0 && prevY >= surfaceY && this.ballY <= surfaceY) {
+            const hitSeg = floor.segments.find(s => playerAng >= s.angleStart && playerAng < s.angleEnd);
             if (hitSeg) {
               if (this.drillFloors > 0 || this.superSmashReady) {
                 // Smash right through the entire floor!
@@ -1193,38 +1212,30 @@
                 this.superSmashReady = false;
                 if (this.drillFloors > 0) this.drillFloors--;
                 this.shatterFloor(floor, true);
-                this.ballY = surfaceY + 0.05;
-                this.ballVel = jumpForce * (wasSuper ? 1.05 : 0.65);
-                this.squashY = 0.50;
-                this.bounceChopPhase = 1.2;
+                // A shattered tile cannot launch the player back upward.
+                this.ballVel = Math.min(this.ballVel, -.28);
                 this.shakeIntensity = 0.32;
                 this.triggerFlash('smash');
                 this.audio.smash();
                 this.addScore(wasSuper ? 50 : 35);
-                this.showPopup(wasSuper ? '🔥 SUPER SMASH! +50' : '💎 DRILL SMASH! +35', '#ffd166');
+                this.showPopup((wasSuper ? '🔥 SUPER SMASH! +' : '💎 DRILL SMASH! +') + Math.floor((wasSuper?50:35)*CONFIG.DIFFICULTY[this.difficulty].multiplier), '#ffd166');
                 this.streak = 0;
-              } else if (hitSeg.isDanger) {
-                this.ballY = surfaceY;
-                this.ballVel = jumpForce * 0.95;
-                this.squashY = 0.62;
-                this.streak = 0;
-                this.takeDamage('Hit a hazard stripe!');
               } else {
-                // Clean safe bounce + Juice Splash Decal
-                this.ballY = surfaceY;
-                this.ballVel = jumpForce;
-                this.squashY = 0.54;
-                this.bounceChopPhase = 1.0;
-                this.audio.bounce(this.streak);
-                this.addJuiceSplat(floor.group, playerAng, 0.40);
-                this.spawnBurst(0, surfaceY, CONFIG.PLAYER_ORBIT_Z, 0xff9f68, 7);
+                this.motion.land(this, surfaceY, gravity, jumpForce, CONFIG.PHYSICS.RESTITUTION,
+                  hitSeg.isDanger ? 1.65 : 2.72, this.streak > 0 && !hitSeg.isDanger);
+                if (hitSeg.isDanger) {
+                  this.takeDamage('Hit a hazard stripe!');
+                } else {
+                  this.audio.bounce(this.streak);
+                  this.addJuiceSplat(floor.group, playerAng, CONFIG.PHYSICS.TOP+.013);
+                }
                 this.streak = 0;
               }
             }
           }
 
           // Passed cleanly through gap
-          if (this.ballY < floor.y - 0.55) {
+          if (!floor.passed && this.ballY < floor.y - 0.55) {
             this.shatterFloor(floor, false);
             this.streak++;
             if (this.streak > this.bestCombo) this.bestCombo = this.streak;
@@ -1236,7 +1247,7 @@
               this.superSmashReady = true;
               this.showPopup('🔥 SUPER SMASH READY!', '#fb923c');
             } else if (this.streak >= 2) {
-              this.showPopup(`COMBO x${this.streak}! +${pts}`, '#ffd166');
+              this.showPopup(`COMBO x${this.streak}! +${Math.floor(pts*CONFIG.DIFFICULTY[this.difficulty].multiplier)}`, '#ffd166');
             }
           }
         }
@@ -1251,10 +1262,7 @@
 
           const bossSurface = this.finishY + ballRadius;
           if (this.ballVel < 0 && this.ballY <= bossSurface) {
-            this.ballY = bossSurface;
-            this.ballVel = jumpForce * 1.15;
-            this.squashY = 0.52;
-            this.bounceChopPhase = 1.0;
+            this.motion.land(this,bossSurface,gravity,jumpForce*1.1,CONFIG.PHYSICS.RESTITUTION,2.75,false);
 
             // Check if landed near a glowing crystal weak point
             let hitCrystal = false;
@@ -1271,7 +1279,7 @@
                 this.triggerFlash('smash');
                 this.audio.crystalCrack();
                 this.addScore(150);
-                this.showPopup('💎 CRYSTAL CRACKED! +150', '#22d3ee');
+                this.showPopup('💎 CRYSTAL CRACKED! +' + Math.floor(150*CONFIG.DIFFICULTY[this.difficulty].multiplier), '#22d3ee');
                 hitCrystal = true;
                 break;
               }
@@ -1298,38 +1306,16 @@
           return;
         }
 
-        // 7. Character Visual Polish (Bumpy Chop-Bounce, 360° Spins, Contact Shadow, Aura, Trail)
-        if (this.bounceChopPhase > 0) {
-          this.bounceChopPhase = Math.max(0, this.bounceChopPhase - 0.09 * dt);
-        }
-        // Bumpy elastic chop wave on launch + crisp squash recovery
-        const chopWave = Math.sin(this.bounceChopPhase * Math.PI * 3) * 0.16 * this.bounceChopPhase;
-        this.squashY += (1.0 - this.squashY) * Math.min(1, 0.22 * dt);
-        const stretch = this.ballVel < -0.22 ? 1 + Math.min(0.28, Math.abs(this.ballVel) * 0.38) : 1;
-        const sy = Math.max(0.48, (this.squashY + chopWave) * stretch);
-        const sxz = 1 / Math.sqrt(Math.max(0.45, sy));
-        this.playerGroup.scale.set(sxz, sy, sxz);
-        this.playerGroup.position.set(0, this.ballY, CONFIG.PLAYER_ORBIT_Z);
-
-        // The face tracks the camera. Lean into turns and flutter the leaf on impact.
-        this.playerGroup.rotation.set(
-          -.57 + this.ballVel * .35,
-          THREE.Math.clamp(this.towerVel * 3, -.35, .35),
-          Math.sin(this.bounceChopPhase * Math.PI * 2) * .19 - this.towerVel * 2
-        );
-        this.playerGroup.userData.leaf.rotation.z = .48 + this.ballVel * .65;
-        this.playerGroup.userData.bodyMat.emissive.setHex(
-          this.invincibleTimer > 0 && Math.floor(this.invincibleTimer/6)%2 ? 0xffdf54 : 0xff4600
-        );
+        this.motion.pose(this,dt,this.clock,ballRadius);
 
         // Update 3D Contact Shadow on nearest floor below the fruit
         if (this.contactShadow) {
           let shadowY = this.finishY + 0.04;
           for (let i = 0; i < this.floors.length; i++) {
             const fl = this.floors[i];
-            if (!fl.passed && fl.y + .40 <= this.ballY &&
+            if (!fl.passed && fl.y + CONFIG.PHYSICS.TOP <= this.ballY &&
                 fl.segments.some(s => playerAng >= s.angleStart && playerAng < s.angleEnd)) {
-              shadowY = fl.y + 0.41;
+              shadowY = fl.y + CONFIG.PHYSICS.TOP + .008;
               break;
             }
           }
@@ -1337,7 +1323,16 @@
           this.contactShadow.position.set(0, shadowY, CONFIG.PLAYER_ORBIT_Z);
           const shScale = Math.max(0.35, 1.15 - hAbove * 0.14);
           this.contactShadow.scale.setScalar(shScale);
-          this.contactShadow.material.opacity = Math.max(0.08, 0.48 - hAbove * 0.08);
+          this.contactShadow.material.opacity = Math.max(0, .81 - hAbove*.17);
+        }
+        if (this.ripple) {
+          const t = Math.min(1,this.motion.age / 13);
+          this.ripple.scale.setScalar(.66 + 1.1*t);
+          this.splatMat.opacity = 1-t;
+          if (t===1) {
+            this.ripple.parent.remove(this.ripple);
+            this.ripple = null;
+          }
         }
         // Aura & Dynamic Light color
         const { aura, bodyMat } = this.playerGroup.userData;
@@ -1368,12 +1363,16 @@
           this.trailDots[i].material.opacity = this.trailDots[i - 1].material.opacity * 0.8;
           this.trailDots[i].material.color.copy(this.trailDots[i - 1].material.color);
         }
-        this.trailDots[0].position.set(0, this.ballY, CONFIG.PLAYER_ORBIT_Z);
-        const showTrail = this.ballVel < -0.22 || this.superSmashReady || this.drillFloors > 0 || this.fastTimer > 0;
+        this.trailDots[0].position.copy(this.playerGroup.position);
+        const showTrail = this.ballVel < -0.27 || this.superSmashReady || this.drillFloors > 0 || this.fastTimer > 0;
         this.trailDots[0].material.opacity = showTrail ? 0.65 : 0;
         this.trailDots[0].material.color.setHex(
-          this.drillFloors > 0 ? 0x38bdf8 : (this.superSmashReady ? 0xfb923c : 0xffd166)
+          this.drillFloors > 0 ? 0x38fcff : (this.superSmashReady ? 0xff6337 : 0xffdc34)
         );
+        if (aura.material.opacity > 0) {
+          aura.scale.setScalar(1 + Math.sin(this.clock*.33)*.09);
+          aura.rotation.y = Math.sin(this.clock*.24)*.33;
+        }
 
         // 8. Shattering Floors & Burst Particles
         for (let i = this.shatteringGroups.length - 1; i >= 0; i--) {
@@ -1386,6 +1385,7 @@
             p.vy -= 0.015 * dt;
             p.mesh.rotation.x += p.rx * dt;
             p.mesh.rotation.z += p.rz * dt;
+            p.mesh.scale.setScalar(Math.min(1,Math.max(.01,sg.life/23)));
           });
           if (sg.life <= 0) {
             this.scene.remove(sg.group);
@@ -1397,8 +1397,8 @@
           const p = this.particles[i];
           p.life -= dt;
           p.mesh.position.addScaledVector(p.vel, dt);
-          p.vel.y -= 0.01 * dt;
-          p.mesh.scale.setScalar(Math.max(0.01, p.life / p.maxLife));
+          p.vel.y -= (p.gravity ?? .01) * dt;
+          p.mesh.scale.setScalar((p.size ?? 1) * Math.max(.01, p.life / p.maxLife));
           if (p.life <= 0) {
             this.scene.remove(p.mesh);
             this.particles.splice(i, 1);
@@ -1410,7 +1410,9 @@
         }
 
         // 9. Smooth Downward-Angled Camera + Micro Shake (PR #9 Framing)
-        const targetCamY = this.ballY + 5.7;
+        // Frame the landing deck, not the oscillating centre of the ball.
+        const deck = this.floors[this.maxDepthFloor]?.y ?? this.finishY;
+        const targetCamY = Math.max(deck, this.ballY - 3.25) + 7.55;
         this.camera.position.y += (targetCamY - this.camera.position.y) * Math.min(1, CONFIG.PHYSICS.CAMERA_SMOOTHING * dt);
         let shakeX = 0, shakeY = 0;
         if (this.shakeIntensity > 0.005) {
@@ -1420,16 +1422,14 @@
         }
         this.camera.position.x = shakeX;
         this.camera.position.z = 10.5;
-        this.camera.lookAt(shakeX * 0.4, this.camera.position.y - 8.5 + shakeY, 0);
+        this.camera.lookAt(shakeX * 0.4, this.camera.position.y - 8.1 + shakeY, 0);
 
-        this.updateHUD();
       }
 
       addJuiceSplat(floorGroup, localAng, yLocal) {
-        const last = floorGroup.userData.splat;
-        if (last) floorGroup.remove(last);
+        if (this.ripple?.parent) this.ripple.parent.remove(this.ripple);
         const splat = new THREE.Mesh(this.splatGeo,this.splatMat);
-        floorGroup.userData.splat = splat;
+        this.ripple = splat;
         splat.rotation.x = -Math.PI / 2;
         splat.position.set(Math.cos(localAng) * 2.08, yLocal, -Math.sin(localAng) * 2.08);
         floorGroup.add(splat);
@@ -1448,7 +1448,7 @@
 
         floor.segments.forEach(s => {
           const mid = (s.angleStart + s.angleEnd) / 2;
-          const speed = explosive ? (0.16 + Math.random() * 0.14) : (0.08 + Math.random() * 0.06);
+          const speed = explosive ? (.19 + Math.random()*.14) : (.126 + Math.random()*.067);
           worldGroup.add(s.mesh);
           pieces.push({
             mesh: s.mesh,
@@ -1461,7 +1461,7 @@
         });
 
         this.scene.add(worldGroup);
-        this.shatteringGroups.push({ group: worldGroup, pieces, life: 36 });
+        this.shatteringGroups.push({ group: worldGroup, pieces, life: 28 });
       }
 
       spawnBurst(x, y, z, colorHex, count = 12) {
@@ -1483,55 +1483,91 @@
         }
       }
 
-      collectItem(pickup, worldY) {
+      pickupEffect(type) {
+        // World-space bursts travel with the impact site. Icons for active
+        // effects stay in the HUD once the initial shower has dissipated.
+        const [symbol,tint] = {
+          apple:['❤️',0xff3366], banana:['⚡',0xffe314], choco:['⏱️',0xffcb70],
+          diamond:['💎',0x65ffff], rotten:['🫧',0x94ee35], cockroach:['💢',0xff7434]
+        }[type];
+        const negative = type==='rotten' || type==='cockroach';
+        if (!this.effectMaterials.has(type)) {
+          const c = document.createElement('canvas');
+          c.width=c.height=96;
+          const ctx=c.getContext('2d');
+          ctx.font='64px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+          ctx.textAlign='center';
+          ctx.textBaseline='middle';
+          ctx.shadowColor='#170b50'; ctx.shadowBlur=6;
+          ctx.fillText(symbol,48,50);
+          this.effectMaterials.set(type,new THREE.SpriteMaterial({
+            map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,fog:false
+          }));
+        }
+        for (let i=0;i<7;i++) {
+          const angle = (i+.5)*Math.PI*2/7;
+          const mesh = new THREE.Sprite(this.effectMaterials.get(type));
+          const vel = new THREE.Vector3(.109*Math.cos(angle),.127+.045*Math.sin(angle),.093*Math.sin(angle));
+          mesh.position.copy(this.playerGroup.position);
+          mesh.position.y += .07;
+          this.scene.add(mesh);
+          this.particles.push({mesh,vel,life:36,maxLife:36,size:.47,gravity:negative ? .012 : .005});
+        }
+        this.spawnBurst(0,this.ballY,CONFIG.PLAYER_ORBIT_Z,tint,9);
+      }
+
+      collectItem(pickup) {
         pickup.collected = true;
         pickup.mesh.visible = false;
         const t = pickup.type;
-
-        if (t === 'apple') {
-          this.counts.apple++;
+        const full = this.lives === CONFIG.BALANCE.MAX_LIVES;
+        const before = this.score;
+        if (t === 'apple' || t === 'banana') {
           this.levelFruitsCollected++;
           this.totalFruitsCollected++;
-          this.lives = Math.min(CONFIG.BALANCE.MAX_LIVES, this.lives + 1);
-          this.addScore(25);
-          this.audio.collect(true);
-          this.spawnBurst(0, worldY, CONFIG.PLAYER_ORBIT_Z, 0xef233c, 12);
-          this.showPopup('🍎 +1 ❤️  +25', '#ff6b6b');
-        } else if (t === 'banana') {
-          this.counts.banana++;
-          this.levelFruitsCollected++;
-          this.totalFruitsCollected++;
-          this.fastTimer = CONFIG.TIMING.FAST_BUFF_DURATION;
-          this.hasCockroachDebuff = false;
-          this.addScore(30);
-          this.audio.buff();
-          this.spawnBurst(0, worldY, CONFIG.PLAYER_ORBIT_Z, 0xfde047, 14);
-          this.showPopup('🍌⚡ TURBO! +30', '#fde047');
-        } else if (t === 'choco') {
-          this.counts.choco++;
-          this.timeLeft += CONFIG.TIMING.CHOCOLATE_TIME_BONUS;
-          this.addScore(20);
-          this.audio.collect(true);
-          this.spawnBurst(0, worldY, CONFIG.PLAYER_ORBIT_Z, 0xa16207, 12);
-          this.showPopup('🍫 +5s TIME!', '#fbbf24');
-        } else if (t === 'diamond') {
-          this.drillFloors = CONFIG.BALANCE.DRILL_FLOORS;
-          this.drillTimer = CONFIG.TIMING.DRILL_DURATION;
-          this.addScore(50);
-          this.audio.buff();
-          this.spawnBurst(0, worldY, CONFIG.PLAYER_ORBIT_Z, 0x38bdf8, 18);
-          this.showPopup('💎 DRILL MODE x5!', '#38bdf8');
-        } else if (t === 'rotten') {
-          this.slowTimer = CONFIG.TIMING.SLOW_DEBUFF_DURATION;
-          this.audio.collect(false);
-          this.spawnBurst(0, worldY, CONFIG.PLAYER_ORBIT_Z, 0x84cc16, 10);
-          this.showPopup('🤢 SLOW-MO!', '#a3e635');
-        } else {
-          this.hasCockroachDebuff = true;
-          this.audio.collect(false);
-          this.spawnBurst(0, worldY, CONFIG.PLAYER_ORBIT_Z, 0x78350f, 10);
-          this.showPopup('🪳 HEAVY DEBUFF!', '#fb923c');
         }
+        if (t in this.counts) this.counts[t]++;
+        switch (t) {
+          case 'apple':
+            this.lives = Math.min(CONFIG.BALANCE.MAX_LIVES,this.lives+1);
+            this.addScore(25);
+            break;
+          case 'banana':
+            this.fastTimer = CONFIG.TIMING.FAST_BUFF_DURATION;
+            this.slowTimer = 0;
+            this.hasCockroachDebuff = false;
+            this.addScore(30);
+            break;
+          case 'choco':
+            this.timeLeft += CONFIG.TIMING.CHOCOLATE_TIME_BONUS;
+            this.addScore(20);
+            break;
+          case 'diamond':
+            this.drillFloors = CONFIG.BALANCE.DRILL_FLOORS;
+            this.drillTimer = CONFIG.TIMING.DRILL_DURATION;
+            this.addScore(50);
+            break;
+          case 'rotten':
+            this.slowTimer = CONFIG.TIMING.SLOW_DEBUFF_DURATION;
+            this.fastTimer = 0;
+            break;
+          case 'cockroach':
+            this.hasCockroachDebuff = true;
+            this.fastTimer = 0;
+            break;
+        }
+        const [label,color] = {
+          apple:[full ? '❤️ FULL HEALTH' : '❤️ +1 LIFE','#ffabb7'],
+          banana:['⚡ TURBO','#ffe950'],
+          choco:[`⏱️ +${CONFIG.TIMING.CHOCOLATE_TIME_BONUS}s`,'#ffdf9e'],
+          diamond:[`💎 DRILL ×${this.drillFloors}`,'#8cffff'],
+          rotten:['🤢 SLOW','#c5ff85'],
+          cockroach:['🪳 HEAVY','#ffc397']
+        }[t];
+        this.audio.pickup(t);
+        this.pickupEffect(t);
+        const gain = this.score-before;
+        this.showPopup(label + (gain ? '  +' + gain : ''),color);
       }
 
       takeDamage(reason) {
@@ -1580,8 +1616,9 @@
         el.className = 'float-popup';
         el.textContent = text;
         el.style.color = color;
-        el.style.left = `${50 + (Math.random() - 0.5) * 12}%`;
-        el.style.top = `${42 + (Math.random() - 0.5) * 6}%`;
+        el.style.left = '50%';
+        el.style.top = '27%';
+        layer.replaceChildren();
         layer.appendChild(el);
         setTimeout(() => el.remove(), 950);
       }
@@ -1636,6 +1673,7 @@
       togglePause(forceState = null) {
         if (this.state !== 'playing' && this.state !== 'paused') return;
         const shouldPause = forceState !== null ? forceState : (this.state === 'playing');
+        if (!shouldPause) this.lastFrameTime = performance.now();
         this.audio.setPaused(shouldPause);
         this.state = shouldPause ? 'paused' : 'playing';
         this.clearSteering();

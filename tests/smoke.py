@@ -1,6 +1,7 @@
 """Exercise the real browser player, including decoded sound and stage changes."""
 import os
 import sys
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
@@ -76,6 +77,8 @@ def run(page):
     audible("you_win")
     page.click("#btn-end-menu")
     assert page.evaluate("game.state === 'menu' && !game.audio.chiptunePlayer.currentPlayingNode")
+    page.evaluate(Path(__file__).with_name("motion.js").read_text())
+    print("Motion and pickup checks passed")
     assert not errors, errors
 
 
