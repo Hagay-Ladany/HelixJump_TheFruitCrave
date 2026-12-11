@@ -1,5 +1,5 @@
 {
-  "name": "Helix Jump: Arcade Final",
+  "name": "Helix Jump: The Fruit Crave",
   "short_name": "Helix Jump",
   "icons": [
     {
@@ -15,7 +15,7 @@
       "purpose": "maskable"
     }
   ],
-  "theme_color": "#2c3e50",
-  "background_color": "#222222",
+  "theme_color": "#152859",
+  "background_color": "#129ff5",
   "display": "standalone"
 }
