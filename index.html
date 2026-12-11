@@ -3,18 +3,30 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Helix Jump: The Fruit Crave — Upgraded Edition</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <script src="js/three.min.js" onerror="this.onerror=null;this.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'"></script>
+  <title>Helix Jump — The Fruit Crave</title>
+  <link rel="icon" href="images/favicons/favicon.ico">
+  <link rel="apple-touch-icon" href="images/favicons/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/lilita-one-latin-400-normal.woff2">
+  <script src="js/three.min.js" onerror="this.onerror=null;this.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/97/three.min.js'"></script>
+  <script>
+    // This Emscripten build reads its options from libopenmpt and exports Module.
+    const nativePromise = window.Promise;
+    const decoderReady = new Promise(resolve => {
+      window.libopenmpt = { onRuntimeInitialized: () => resolve() };
+    });
+  </script>
   <script src="chiptune2/libopenmpt.js"></script>
+  <script>
+    window.Promise = nativePromise;
+    window.libopenmpt = Module;
+  </script>
   <script src="chiptune2/chiptune2.js"></script>
   <link rel="stylesheet" href="css/styles.css" />
   
 </head>
 <body>
-  <div id="canvas-container" data-theme="orchard"></div>
+  <div id="canvas-container" data-theme="orchard" class="preview"><div id="landscape" aria-hidden="true"></div></div>
   <div id="vignette-fx"></div>
   <div id="popup-layer"></div>
 
@@ -73,60 +85,84 @@
       <div class="hud-bottom-right">
         <div id="hud-diff-badge" class="diff-badge">MEDIUM ×1.5</div>
         <div class="bottom-actions">
-          <button id="btn-music-toggle" class="icon-btn" title="Toggle Music">🎵</button>
-          <button id="btn-sfx-toggle" class="icon-btn" title="Toggle Sound Effects">🔊</button>
-          <button id="btn-pause" class="icon-btn" title="Pause (P / Esc)">⏸</button>
+          <button id="btn-music-toggle" data-audio="music" class="icon-btn" title="Toggle Music" aria-label="Music"><svg viewBox="0 0 26 24"><use href="#music"/></svg></button>
+          <button id="btn-sfx-toggle" data-audio="sfx" class="icon-btn" title="Toggle Sound Effects" aria-label="Sound effects"><svg viewBox="0 0 26 24"><use href="#sfx"/></svg></button>
+          <button id="btn-pause" class="icon-btn" title="Pause (P / Esc)" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Start Menu Overlay -->
-  <div id="start-screen" class="overlay-screen">
-    <div class="card">
-      <div class="hero-banner">
-        <div class="hero-fruits">🍑 🍎 🍌 🍫 💎</div>
-        <h1 class="game-title">HELIX JUMP<br/>THE FRUIT CRAVE</h1>
-        <p class="game-subtitle">Upgraded 3D Playfield · DeltaTime Physics · Level 6 Blender Boss</p>
-      </div>
-
-      <div class="section-label">Difficulty Multiplier</div>
-      <div class="seg-grid" id="difficulty-selector">
-        <button class="choice-btn" data-diff="easy">EASY ×1.0</button>
-        <button class="choice-btn active" data-diff="medium">MEDIUM ×1.5</button>
-        <button class="choice-btn" data-diff="hard">HARD ×2.0</button>
-      </div>
-
-      <div class="section-label">Starting Stage</div>
-      <div class="level-grid" id="level-selector">
-        <button class="choice-btn active" data-level="1">1 · Orchard</button>
-        <button class="choice-btn" data-level="2">2 · Night</button>
-        <button class="choice-btn" data-level="3">3 · Jungle</button>
-        <button class="choice-btn" data-level="4">4 · Lava Hell</button>
-        <button class="choice-btn" data-level="5">5 · Cosmic</button>
-        <button class="choice-btn" data-level="6">6 · Finale Boss</button>
-      </div>
-
-      <button id="btn-play" class="primary-btn">▶ PLAY NOW</button>
-
-      <div class="secondary-row">
-        <button id="btn-open-help" class="secondary-btn">❓ How to Play</button>
-        <button id="btn-open-lb" class="secondary-btn">🏆 Leaderboard</button>
-      </div>
-
-      <div class="controls-hint">
-        Drag / Swipe anywhere or use <strong>A / D</strong> / <strong>◀ ▶</strong> to spin the tower. Drop through <strong>3+ floors</strong> in a row to ignite <strong>Super Smash</strong>!
-      </div>
-      <div id="webgl-error" class="hidden"></div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <path id="music" d="M9 4 22 1v15a4 4 0 1 1-3-3.9V6L10 8v11a4 4 0 1 1-3-3.9V6Q7 4 9 4"/>
+      <path id="sfx" d="M2 8h4l6-5v18l-6-5H2z M15 8Q19 12 15 16L17 18Q23 12 17 6z M19 4Q27 12 19 20L21 22Q30 12 21 2z"/>
+      <path id="arrow" d="m16 2 4 4-6 6 6 6-4 4L6 12Z"/>
+      <path id="cup" d="M5 2h14v2h5q0 10-7 10l-3 2v3h5v3H5v-3h5v-3l-3-2Q0 14 0 4h5zm0 4H3q0 4 3 5zM19 6l-1 5q3-1 3-5Z" fill-rule="evenodd"/>
+    </defs>
+  </svg>
+  <main id="start-screen">
+    <div class="sound-controls">
+      <button class="icon-btn" data-audio="music" aria-label="Music"><svg viewBox="0 0 26 24"><use href="#music"/></svg></button>
+      <button class="icon-btn" data-audio="sfx" aria-label="Sound effects"><svg viewBox="0 0 26 24"><use href="#sfx"/></svg></button>
     </div>
-  </div>
+    <div class="title-layout">
+      <h1 aria-label="Helix Jump — The Fruit Crave">
+        <svg viewBox="0 0 560 308" aria-hidden="true">
+          <defs>
+            <linearGradient id="whiteType" x2="0" y2="1"><stop offset=".48" stop-color="white"/><stop offset="1" stop-color="#9ff2ff"/></linearGradient>
+            <linearGradient id="goldType" x2="0" y2="1"><stop stop-color="#fffca8"/><stop offset=".38" stop-color="#ffe732"/><stop offset="1" stop-color="#ff9d04"/></linearGradient>
+            <g id="type" transform="skewX(-7)">
+              <text x="286" y="116" font-size="158" textLength="418" lengthAdjust="spacingAndGlyphs">HELIX</text>
+              <text x="303" y="229" font-size="166" textLength="466" lengthAdjust="spacingAndGlyphs">JUMP</text>
+            </g>
+          </defs>
+          <g transform="rotate(-4 280 150)" stroke-linejoin="round" text-anchor="middle">
+            <use href="#type" stroke="#13255a" stroke-width="27" y="10"/>
+            <use href="#type" stroke="#14316c" stroke-width="24"/>
+            <use href="#type" fill="#187acf" y="8" stroke="#162d64" stroke-width="6"/>
+            <use href="#type" fill="url(#whiteType)" stroke="#132659" stroke-width="5"/>
+            <text x="303" y="229" font-size="166" transform="skewX(-7)" textLength="466" lengthAdjust="spacingAndGlyphs" fill="url(#goldType)" stroke="#142959" stroke-width="5">JUMP</text>
+            <g stroke="#142959" stroke-width="7">
+              <path fill="#cf2050" d="m107 248-70 10 21 18-16 24 86-14 306-1 80 13-15-24 19-18-77-11Z"/>
+              <path fill="#ff4350" d="M94 239Q280 217 462 239L455 290Q280 269 100 290Z"/>
+            </g>
+            <path id="subtitle" d="M98 278Q280 255 459 278" fill="none"/>
+            <text font-size="40" fill="#fffce4" stroke="#a52340" stroke-width="3" paint-order="stroke"><textPath href="#subtitle" startOffset="50%">THE FRUIT CRAVE</textPath></text>
+          </g>
+        </svg>
+      </h1>
+      <div id="showcase" aria-hidden="true"></div>
+      <div class="setup">
+        <div class="stage-select">
+          <button id="prev-stage" aria-label="Previous stage"><svg viewBox="0 0 24 24"><use href="#arrow"/></svg></button>
+          <div>
+            <div id="stage-name" aria-live="polite">Orchard</div>
+            <div id="level-selector" aria-label="Starting stage" role="group"></div>
+          </div>
+          <button id="next-stage" aria-label="Next stage"><svg viewBox="0 0 24 24"><use href="#arrow"/></svg></button>
+        </div>
+        <div id="difficulty-selector" role="group" aria-label="Difficulty">
+          <button class="choice-btn" data-diff="easy" aria-pressed="false">Easy <small>×1</small></button>
+          <button class="choice-btn active" data-diff="medium" aria-pressed="true">Medium <small>×1.5</small></button>
+          <button class="choice-btn" data-diff="hard" aria-pressed="false">Hard <small>×2</small></button>
+        </div>
+        <button id="btn-play" class="primary-btn"><svg viewBox="0 0 24 24"><path d="M3 4Q3 0 7 2L22 10Q25 12 22 14L7 22Q3 24 3 20Z"/></svg>PLAY</button>
+        <div class="links">
+          <button id="btn-open-help"><span>?</span> How to play</button>
+          <button id="btn-open-lb"><svg viewBox="0 0 24 24"><use href="#cup"/></svg> High scores</button>
+        </div>
+        <div id="webgl-error" class="hidden"></div>
+      </div>
+    </div>
+  </main>
 
   <!-- Help Modal -->
   <div id="help-modal" class="overlay-screen hidden">
     <div class="card">
-      <h2 style="margin:0;font-family:'Fredoka',sans-serif;color:#ffd166;">How to Play</h2>
+      <h2 style="margin:0;font-family:'Lilita',sans-serif;color:#ffd166;">How to Play</h2>
       <div class="help-list">
-        <div class="help-item"><strong>🎯 Goal:</strong> Spin the helix tower so your fruit drops through the gaps to the lit finish platform before the timer hits zero.</div>
+        <div class="help-item"><strong>🎯 Goal:</strong> Swipe or drag left and right, or use A/D or the arrow keys. Drop through gaps to reach the bottom before time runs out. Avoid red stripes and enemies. Press P or Esc to pause.</div>
         <div class="help-item"><strong>🔥 Super Smash Combo:</strong> Drop cleanly through 3+ floors without landing to ignite Super Smash—your next landing shatters the entire floor below, even danger stripes!</div>
         <div class="help-item"><strong>🍎 Apple:</strong> +1 Heart (up to 5) &nbsp;|&nbsp; <strong>🍌 Banana:</strong> Turbo Speed & clears Cockroach debuff.</div>
         <div class="help-item"><strong>🍫 Chocolate:</strong> +5 Seconds &nbsp;|&nbsp; <strong>💎 Diamond:</strong> Drill Mode (smashes 5 floors & destroys enemies!).</div>
@@ -140,7 +176,7 @@
   <!-- Pause Overlay -->
   <div id="pause-screen" class="overlay-screen hidden">
     <div class="card">
-      <h2 style="margin:0 0 8px;font-family:'Fredoka',sans-serif;font-size:1.8rem;color:#ffd166;">PAUSED</h2>
+      <h2 style="margin:0 0 8px;font-family:'Lilita',sans-serif;font-size:1.8rem;color:#ffd166;">PAUSED</h2>
       <p style="margin:0 0 14px;color:#c8d2eb;font-size:0.9rem;">Take a breather—your fruit is safe.</p>
       <button id="btn-resume" class="primary-btn">▶ Resume</button>
       <div class="secondary-row">
@@ -154,7 +190,7 @@
   <div id="level-complete-screen" class="overlay-screen hidden">
     <div class="card">
       <div id="lc-emoji" style="font-size:3rem;line-height:1;">🐉</div>
-      <h2 id="lc-title" style="margin:6px 0 4px;font-family:'Fredoka',sans-serif;font-size:1.85rem;color:#06d6a0;">LEVEL COMPLETE!</h2>
+      <h2 id="lc-title" style="margin:6px 0 4px;font-family:'Lilita',sans-serif;font-size:1.85rem;color:#06d6a0;">LEVEL COMPLETE!</h2>
       <p id="lc-subtitle" style="margin:0;color:#c8d2eb;font-size:0.9rem;">Awesome drop!</p>
       <div class="stats-grid">
         <div class="stat-box"><div class="stat-label">Total Score</div><div id="lc-score" class="stat-val">0</div></div>
@@ -170,7 +206,7 @@
   <!-- Pac-Man Bonus Mini-Game (Between Level 2 and Level 3) -->
   <div id="pacman-minigame-screen" class="overlay-screen hidden">
     <div class="card">
-      <h2 style="margin:0;font-family:'Fredoka',sans-serif;color:#ffd166;">🍒 BONUS FRUIT CHOMP!</h2>
+      <h2 style="margin:0;font-family:'Lilita',sans-serif;color:#ffd166;">🍒 BONUS FRUIT CHOMP!</h2>
       <p style="margin:4px 0 6px;font-size:0.84rem;color:#c8d2eb;">Grab as many fruits as you can in <strong id="pac-timer">15s</strong>! Bonus: <strong id="pac-score">+0</strong></p>
       <canvas id="pacman-canvas" width="360" height="360"></canvas>
       <div class="dpad">
@@ -187,7 +223,7 @@
   <div id="end-screen" class="overlay-screen hidden">
     <div class="card">
       <div id="end-emoji" style="font-size:3.2rem;line-height:1;">🏆</div>
-      <h2 id="end-title" style="margin:6px 0 4px;font-family:'Fredoka',sans-serif;font-size:1.95rem;color:#ffd166;">YOU WIN!</h2>
+      <h2 id="end-title" style="margin:6px 0 4px;font-family:'Lilita',sans-serif;font-size:1.95rem;color:#ffd166;">YOU WIN!</h2>
       <p id="end-subtitle" style="margin:0;color:#c8d2eb;font-size:0.9rem;">You defeated The Blender and claimed the fruit crown!</p>
       <div class="stats-grid">
         <div class="stat-box"><div class="stat-label">Final Score</div><div id="end-score" class="stat-val">0</div></div>
@@ -208,14 +244,16 @@
   <!-- Leaderboard Modal -->
   <div id="leaderboard-modal" class="overlay-screen hidden">
     <div class="card">
-      <h2 style="margin:0 0 6px;font-family:'Fredoka',sans-serif;color:#ffd166;">🏆 Local High Scores</h2>
-      <p style="margin:0 0 10px;font-size:0.8rem;color:#c8d2eb;">Saved in your browser (Google Apps Script sync included in the repo drop-in build).</p>
+      <h2 style="margin:0 0 6px;font-family:'Lilita',sans-serif;color:#ffd166;">🏆 Local High Scores</h2>
+      <p style="margin:0 0 10px;font-size:0.8rem;color:#c8d2eb;">Top scores on this device.</p>
       <ul id="lb-list" class="lb-list"></ul>
       <button id="btn-close-lb" class="primary-btn">Close</button>
     </div>
   </div>
 
   <script src="js/audio-synth.js"></script>
+  <script src="js/landscape.js"></script>
+  <script src="js/showcase.js"></script>
   <script src="js/arcade-art.js"></script>
   <script>
     'use strict';
@@ -266,13 +304,13 @@
         {
           id: 1, name: 'LEVEL 1 · ORCHARD', theme: 'orchard', floors: 24, maxTime: 65,
           fogColor: 0x67c6e3, fogDensity: 0.022, hidePole: false,
-          palette: [0x2ec4b6, 0x3a86ff, 0x8338ec, 0x06d6a0],
+          palette: [0x06ebcb, 0xffbd12, 0xbd6afa, 0x43d7ff],
           trimColor: 0xfff3b0, particleColor: 0xfffbeb
         },
         {
           id: 2, name: 'LEVEL 2 · NIGHTFALL', theme: 'night', floors: 32, maxTime: 70,
           fogColor: 0x1e293b, fogDensity: 0.025, hidePole: false,
-          palette: [0x475569, 0x6366f1, 0x3b82f6, 0x64748b],
+          palette: [0x97b4ff, 0x916afe, 0x4094f6, 0x56e7ee],
           trimColor: 0x93c5fd, particleColor: 0xc7d2fe
         },
         {
@@ -284,7 +322,7 @@
         {
           id: 4, name: 'LEVEL 4 · LAVA HELL', theme: 'lava', floors: 22, maxTime: 90,
           fogColor: 0x450a0a, fogDensity: 0.026, hidePole: true,
-          palette: [0xb91c1c, 0xea580c, 0xd97706, 0x7f1d1d],
+          palette: [0xffb21c, 0xb283ff, 0xff8549, 0xffda68],
           trimColor: 0xfdba74, particleColor: 0xffedd5
         },
         {
@@ -296,13 +334,13 @@
         {
           id: 6, name: 'LEVEL 6 · THE FINALE', theme: 'finale', floors: 26, maxTime: 140,
           fogColor: 0x090d1f, fogDensity: 0.02, hidePole: false, isBossLevel: true,
-          palette: [0x1e1b4b, 0x312e81, 0x0f172a, 0x4c1d95],
+          palette: [0x22d3ee, 0xb76fff, 0xff63cf, 0x758bff],
           trimColor: 0x22d3ee, particleColor: 0xe879f9
         }
       ],
       FLOOR_SPACING: 4.0,
       SEGMENTS_PER_FLOOR: 12,
-      TOWER_RADIUS_INNER: 1.58,
+      TOWER_RADIUS_INNER: 1.20,
       TOWER_RADIUS_OUTER: 2.62,
       PLAYER_ORBIT_Z: 2.08
     };
@@ -345,12 +383,7 @@
         this.shakeIntensity = 0;
         this.squashY = 1.0;
         this.bounceChopPhase = 0;
-        this.spinRotX = 0;
-        this.spinRotY = 0;
-        this.spinVelX = 0;
-        this.spinVelY = 0;
         this.contactShadow = null;
-        this.bgRings = null;
 
         // Input state
         this.keys = { left: false, right: false };
@@ -373,8 +406,11 @@
         this.trailDots = [];
         this.bossData = null;
 
-        this.hazardTex = ArcadeArt.createHazardTexture();
-        this.poleTex = ArcadeArt.createPoleTexture();
+        this.levelResources = new Set();
+        this.burstGeo = new THREE.BoxGeometry(.115,.115,.115);
+        this.burstMaterials = new Map();
+        this.splatGeo = new THREE.RingGeometry(.32,.4,16);
+        this.splatMat = new THREE.MeshBasicMaterial({color:0xffef83, transparent:true, opacity:.8, depthWrite:false});
 
         this.lastFrameTime = performance.now();
         this.rafId = null;
@@ -402,9 +438,7 @@
           this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
           this.renderer.setSize(w, h);
           this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-          this.renderer.shadowMap.enabled = true;
-          this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-          this.renderer.outputEncoding = THREE.sRGBEncoding;
+          this.onResize();
           container.appendChild(this.renderer.domElement);
 
           // Lights
@@ -412,17 +446,15 @@
           this.scene.add(hemi);
 
           const dir = new THREE.DirectionalLight(0xfff8e7, 0.95);
-          dir.position.set(8, 22, 12);
-          dir.castShadow = true;
-          dir.shadow.mapSize.width = 1024;
-          dir.shadow.mapSize.height = 1024;
+          dir.position.set(-8, 14, 9);
+
           this.scene.add(dir);
 
           const rim = new THREE.DirectionalLight(0x38bdf8, 0.45);
           rim.position.set(-10, 6, -8);
           this.scene.add(rim);
 
-          this.playerLight = new THREE.PointLight(0xffd166, 0.9, 9);
+          this.playerLight = new THREE.PointLight(0xffd166, 0.35, 5);
           this.scene.add(this.playerLight);
 
           // Player Hero
@@ -449,9 +481,9 @@
             this.trailDots.push(dot);
           }
 
-          // Build preview tower for start screen background
-          this.buildLevel(1, true);
         } catch (err) {
+          console.error(err);
+          document.getElementById('btn-play').disabled = true;
           const box = document.getElementById('webgl-error');
           box.textContent = 'WebGL could not initialize in this browser context. Please enable hardware acceleration or try a modern browser.';
           box.classList.remove('hidden');
@@ -462,21 +494,37 @@
         // Difficulty selection
         document.querySelectorAll('#difficulty-selector .choice-btn').forEach(btn => {
           btn.addEventListener('click', () => {
-            document.querySelectorAll('#difficulty-selector .choice-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
+            document.querySelectorAll('#difficulty-selector .choice-btn').forEach(b => {
+              b.classList.toggle('active', b === btn);
+              b.setAttribute('aria-pressed', String(b === btn));
+            });
             this.difficulty = btn.dataset.diff;
           });
         });
 
-        // Starting level selection
-        document.querySelectorAll('#level-selector .choice-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            document.querySelectorAll('#level-selector .choice-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            this.selectedStartLevel = parseInt(btn.dataset.level, 10);
-            if (this.state === 'menu') this.buildLevel(this.selectedStartLevel, true);
-          });
+        const stages = document.getElementById('level-selector');
+        const selectStage = index => {
+          const levels = CONFIG.LEVELS;
+          const stage = levels[(index + levels.length) % levels.length];
+          this.selectedStartLevel = stage.id;
+          document.getElementById('stage-name').textContent = stage.name;
+          document.getElementById('canvas-container').dataset.theme = stage.theme;
+          for (const button of stages.children) {
+            button.setAttribute('aria-pressed', String(Number(button.dataset.level) === stage.id));
+          }
+          drawShowcase(stage);
+        };
+        CONFIG.LEVELS.forEach((stage, i) => {
+          const button = document.createElement('button');
+          button.dataset.level = stage.id;
+          button.setAttribute('aria-label', stage.name);
+          button.title = stage.name;
+          button.onclick = () => selectStage(i);
+          stages.appendChild(button);
         });
+        document.getElementById('prev-stage').onclick = () => selectStage(this.selectedStartLevel - 2);
+        document.getElementById('next-stage').onclick = () => selectStage(this.selectedStartLevel);
+        selectStage(0);
 
         // Start / Menu / Help / Leaderboard buttons
         document.getElementById('btn-play').addEventListener('click', () => {
@@ -502,21 +550,24 @@
         document.getElementById('btn-resume').addEventListener('click', () => this.togglePause(false));
         document.getElementById('btn-restart-level').addEventListener('click', () => {
           document.getElementById('pause-screen').classList.add('hidden');
+          Object.assign(this, this.checkpoint);
           this.loadLevel(this.level);
         });
         document.getElementById('btn-quit-menu').addEventListener('click', () => this.returnToMenu());
 
-        // Audio toggles
-        document.getElementById('btn-music-toggle').addEventListener('click', (e) => {
-          this.audio.unlock();
-          this.audio.musicMuted = !this.audio.musicMuted;
-          e.currentTarget.textContent = this.audio.musicMuted ? '🔇' : '🎵';
-        });
-        document.getElementById('btn-sfx-toggle').addEventListener('click', (e) => {
-          this.audio.unlock();
-          this.audio.sfxMuted = !this.audio.sfxMuted;
-          e.currentTarget.textContent = this.audio.sfxMuted ? '🔈' : '🔊';
-        });
+        for (const channel of ['music', 'sfx']) {
+          const buttons = document.querySelectorAll('[data-audio="' + channel + '"]');
+          const sync = () => buttons.forEach(button => {
+            const muted = this.audio[channel + 'Muted'];
+            button.setAttribute('aria-pressed', String(!muted));
+            button.title = (muted ? 'Enable ' : 'Mute ') + (channel === 'music' ? 'music' : 'sound effects');
+          });
+          buttons.forEach(button => button.addEventListener('click', () => {
+            this.audio.toggle(channel);
+            sync();
+          }));
+          sync();
+        }
 
         // Level Complete & End Screen buttons
         document.getElementById('btn-next-level').addEventListener('click', () => {
@@ -568,7 +619,7 @@
           this.lastPointerX = e.clientX;
           if (this.towerGroup) {
             this.towerGroup.rotation.y += dx * 0.0085;
-            this.towerVel = dx * 0.0022;
+            this.towerVel = THREE.Math.clamp(dx * .0022, -.08, .08);
           }
         });
         const endDrag = (e) => {
@@ -582,6 +633,11 @@
 
         // Keyboard controls
         window.addEventListener('keydown', (e) => {
+          if (e.target.matches('input') || e.repeat) return;
+          if (e.key === 'Escape' && this.state === 'menu') {
+            document.getElementById('help-modal').classList.add('hidden');
+            document.getElementById('leaderboard-modal').classList.add('hidden');
+          }
           if (this.state === 'pacman') {
             this.handlePacmanKey(e.key);
             return;
@@ -619,6 +675,8 @@
         const w = container.clientWidth || window.innerWidth;
         const h = container.clientHeight || window.innerHeight;
         this.camera.aspect = w / h;
+        // Keep the full rim visible even on narrow portrait displays.
+        this.camera.fov = 2 * Math.atan(Math.max(.45, .254 / this.camera.aspect)) * 180 / Math.PI;
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(w, h);
       }
@@ -651,10 +709,16 @@
       }
 
       loadLevel(levelNum) {
+        // Restore run totals on restart so the same stage cannot be farmed.
+        this.checkpoint = {
+          lives: this.lives, score: this.score, counts: {...this.counts}, bestCombo: this.bestCombo,
+          totalFruitsCollected: this.totalFruitsCollected, totalFruitsSpawned: this.totalFruitsSpawned
+        };
         this.level = levelNum;
         this.clearSteering();
         this.streak = 0;
         this.invincibleTimer = 60;
+        this.hudSnapshot = null;
         this.fastTimer = 0;
         this.slowTimer = 0;
         this.drillTimer = 0;
@@ -662,21 +726,28 @@
         this.hasCockroachDebuff = false;
         this.superSmashReady = false;
         this.ballY = 2.1;
+        this.camera.position.y = this.ballY + 5.7;
+        this.shakeIntensity = 0;
+        this.bounceChopPhase = 0;
+        this.squashY = 1;
+        this.trailDots.forEach(dot => { dot.material.opacity = 0; });
         this.ballVel = 0;
         this.maxDepthFloor = 0;
         this.levelFruitsCollected = 0;
         this.levelFruitsSpawned = 0;
 
-        this.buildLevel(levelNum, false);
+        document.getElementById('canvas-container').classList.remove('preview');
+        this.buildLevel(levelNum);
         const lvlCfg = CONFIG.LEVELS[levelNum - 1];
         this.timeLeft = lvlCfg.maxTime;
+        document.getElementById('vignette-fx').classList.remove('damage','smash','stress');
         this.state = 'playing';
-        this.audio.setStress(false);
+        this.audio.setPaused(false);
         this.audio.startMusic(levelNum);
         this.updateHUD();
       }
 
-      buildLevel(levelNum, isPreview = false) {
+      buildLevel(levelNum) {
         if (!this.scene) return;
         const lvlCfg = CONFIG.LEVELS[levelNum - 1] || CONFIG.LEVELS[0];
         const diffCfg = CONFIG.DIFFICULTY[this.difficulty];
@@ -685,7 +756,9 @@
         document.getElementById('canvas-container').dataset.theme = lvlCfg.theme;
         this.scene.fog = new THREE.FogExp2(lvlCfg.fogColor, lvlCfg.fogDensity);
 
-        // Clean previous tower & FX
+        // Includes resources on floors already removed by a smash.
+        this.levelResources.forEach(resource => resource.dispose());
+        this.levelResources.clear();
         if (this.towerGroup) this.scene.remove(this.towerGroup);
         this.shatteringGroups.forEach(g => this.scene.remove(g.group));
         this.shatteringGroups = [];
@@ -694,10 +767,6 @@
         if (this.ambientParticles) {
           this.scene.remove(this.ambientParticles);
           this.ambientParticles = null;
-        }
-        if (this.bgRings) {
-          this.scene.remove(this.bgRings);
-          this.bgRings = null;
         }
         this.floors = [];
         this.bossData = null;
@@ -708,43 +777,23 @@
 
         const totalHeight = lvlCfg.floors * CONFIG.FLOOR_SPACING + 24;
         if (!lvlCfg.hidePole) {
+          const poleTex = ArcadeArt.createPoleTexture();
+          poleTex.repeat.set(1, totalHeight / 3.5);
           const pole = new THREE.Mesh(
-            new THREE.CylinderGeometry(1.48, 1.48, totalHeight, 28),
-            new THREE.MeshStandardMaterial({ map: this.poleTex, roughness: 0.65, metalness: 0.08 })
+            new THREE.CylinderGeometry(1.16, 1.16, totalHeight, 48),
+            new THREE.MeshPhongMaterial({map:poleTex, shininess:35, specular:0x644fab})
           );
           pole.position.y = -(totalHeight / 2) + 8;
-          pole.receiveShadow = true;
           this.towerGroup.add(pole);
         }
 
-        // Segment Extrude Geometry (Beveled two-tone style from PR #9)
         const segCount = CONFIG.SEGMENTS_PER_FLOOR;
         const segAngle = (Math.PI * 2) / segCount;
-        const shape = new THREE.Shape();
-        const rIn = CONFIG.TOWER_RADIUS_INNER;
-        const rOut = CONFIG.TOWER_RADIUS_OUTER;
-        const gapPad = 0.035;
-        shape.absarc(0, 0, rOut, gapPad, segAngle - gapPad, false);
-        shape.absarc(0, 0, rIn, segAngle - gapPad, gapPad, true);
-        shape.closePath();
-
-        const segGeo = new THREE.ExtrudeGeometry(shape, {
-          depth: 0.34,
-          bevelEnabled: true,
-          bevelSegments: 2,
-          steps: 1,
-          bevelSize: 0.045,
-          bevelThickness: 0.045
-        });
-        segGeo.rotateX(-Math.PI / 2);
-
-        const trimMat = new THREE.MeshStandardMaterial({
-          color: lvlCfg.trimColor,
-          roughness: 0.3,
-          metalness: 0.45,
-          emissive: lvlCfg.trimColor,
-          emissiveIntensity: 0.14
-        });
+        const segGeo = ArcadeArt.wedgeGeometry(CONFIG.TOWER_RADIUS_INNER, CONFIG.TOWER_RADIUS_OUTER, segAngle);
+        const safeMaterials = lvlCfg.palette.map(color => ArcadeArt.tileMaterial(color));
+        const dangerMat = ArcadeArt.tileMaterial(0xff0000, true);
+        const trimMat = new THREE.MeshBasicMaterial({color:lvlCfg.trimColor});
+        const collar = new THREE.TorusGeometry(1.18, .055, 8, 32);
 
         const alignedGapStart = Math.floor(Math.random() * segCount);
 
@@ -755,7 +804,7 @@
 
           // Decorative tower trim ring every 4 floors
           if (i % 4 === 0 && !lvlCfg.hidePole) {
-            const ring = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.06, 8, 28), trimMat);
+            const ring = new THREE.Mesh(collar, trimMat);
             ring.rotation.x = Math.PI / 2;
             ring.position.y = -0.15;
             floorGroup.add(ring);
@@ -765,7 +814,7 @@
           const gapSize = (i === 0) ? 2 : (Math.random() < 0.28 ? 3 : 2);
           let gapStart;
           if (i === 0) {
-            gapStart = 2; // Away from player's starting angle (3*PI/2)
+            gapStart = 6; // Away from player's starting angle (3*PI/2)
           } else if (lvlCfg.alignedGaps && i >= 8 && i <= 15) {
             gapStart = alignedGapStart;
           } else {
@@ -775,15 +824,7 @@
           const gapSet = new Set();
           for (let g = 0; g < gapSize; g++) gapSet.add((gapStart + g) % segCount);
 
-          const baseColor = lvlCfg.palette[i % lvlCfg.palette.length];
-          const safeMat = new THREE.MeshStandardMaterial({ map: ArcadeArt.createTileTexture(baseColor), roughness: 0.24, metalness: 0.18 });
-          const dangerMat = new THREE.MeshStandardMaterial({
-            map: this.hazardTex,
-            roughness: 0.35,
-            emissive: 0x991b1b,
-            emissiveIntensity: 0.25
-          });
-
+          const safeMat = safeMaterials[i % safeMaterials.length];
           const segments = [];
           let dangerPlaced = 0;
 
@@ -802,7 +843,7 @@
 
           // Collectibles
           const pickups = [];
-          if (!isPreview && i > 0) {
+          if (i > 0) {
             const safeSegs = segments.filter(s => !s.isDanger);
             if (safeSegs.length > 0 && Math.random() < 0.42) {
               const pickSeg = safeSegs[Math.floor(Math.random() * safeSegs.length)];
@@ -822,7 +863,7 @@
 
           // Enemies (Monsters, Bats, or Level 6 Flying Ghosts)
           const enemies = [];
-          if (!isPreview && i > 1) {
+          if (i > 1) {
             if (lvlCfg.isBossLevel) {
               if (Math.random() < 0.24) {
                 const ghost = ArcadeArt.createEnemyModel('ghost', levelNum);
@@ -856,7 +897,7 @@
         const bottomY = -lvlCfg.floors * CONFIG.FLOOR_SPACING;
         if (lvlCfg.isBossLevel) {
           this.buildBlenderBoss(bottomY);
-          if (!isPreview) document.getElementById('boss-hud').classList.remove('hidden');
+          document.getElementById('boss-hud').classList.remove('hidden');
         } else {
           const finishGroup = new THREE.Group();
           finishGroup.position.y = bottomY;
@@ -885,7 +926,7 @@
           pos[i * 3 + 2] = (Math.random() - 0.5) * 22;
         }
         const pGeo = new THREE.BufferGeometry();
-        pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        pGeo.addAttribute('position', new THREE.BufferAttribute(pos, 3));
         const pMat = new THREE.PointsMaterial({
           color: lvlCfg.particleColor,
           size: 0.18,
@@ -895,24 +936,13 @@
         this.ambientParticles = new THREE.Points(pGeo, pMat);
         this.scene.add(this.ambientParticles);
 
-        // Distant 3D Parallax Rings for richer 3D depth
-        this.bgRings = new THREE.Group();
-        const ringMat = new THREE.MeshStandardMaterial({
-          color: lvlCfg.trimColor,
-          emissive: lvlCfg.trimColor,
-          emissiveIntensity: 0.22,
-          roughness: 0.35,
-          metalness: 0.5,
-          transparent: true,
-          opacity: 0.35
-        });
-        for (let r = 0; r < 6; r++) {
-          const halo = new THREE.Mesh(new THREE.TorusGeometry(6.8 + (r % 2) * 1.8, 0.08, 8, 42), ringMat);
-          halo.rotation.x = Math.PI / 2 + (r % 2 === 0 ? 0.18 : -0.18);
-          halo.position.y = -r * (totalHeight / 6);
-          this.bgRings.add(halo);
+        for (const root of [this.ambientParticles, this.towerGroup]) {
+          root.traverse(obj => {
+            if (obj.geometry) this.levelResources.add(obj.geometry);
+            if (obj.material) this.levelResources.add(obj.material);
+            if (obj.material?.map) this.levelResources.add(obj.material.map);
+          });
         }
-        this.scene.add(this.bgRings);
       }
 
       // Level 6 "The Blender" Boss (Merged from PR #7)
@@ -1032,6 +1062,7 @@
           const dt = Math.min(Math.max(rawDtMs / CONFIG.PHYSICS.TARGET_FRAME_TIME, 0.05), CONFIG.PHYSICS.MAX_DELTA_TIME);
           const dtSec = dt / CONFIG.PHYSICS.TARGET_FPS;
 
+          if (this.state !== 'playing') return;
           this.update(dt, dtSec);
           if (this.renderer && this.scene && this.camera) {
             this.renderer.render(this.scene, this.camera);
@@ -1042,18 +1073,6 @@
 
       update(dt, dtSec) {
         if (!this.scene || !this.towerGroup) return;
-
-        // Gentle showcase spin on menu
-        if (this.state === 'menu') {
-          this.towerGroup.rotation.y += 0.008 * dt;
-          this.ballY = 2.1 + Math.abs(Math.sin(performance.now() * 0.004)) * 1.1;
-          this.playerGroup.position.y = this.ballY;
-          this.playerGroup.rotation.y += 0.03 * dt;
-          this.playerGroup.rotation.x = Math.sin(performance.now() * 0.006) * 0.35;
-          this.camera.position.set(0, 6.0, 11.2);
-          this.camera.lookAt(0, 0.8, 0);
-          return;
-        }
 
         if (this.state !== 'playing') return;
 
@@ -1078,7 +1097,10 @@
         else if (this.keys.right || this.touchSteer.right) this.towerVel = keySpeed;
         else if (!this.isDragging) this.towerVel *= Math.pow(0.84, dt);
 
-        this.towerGroup.rotation.y += this.towerVel * dt;
+        if (!this.isDragging) this.towerGroup.rotation.y += this.towerVel * dt;
+        for (const floor of this.floors) {
+          floor.group.visible = this.ballY - floor.y < 23;
+        }
 
         // 3. Buff Timers (Frame-rate independent)
         if (this.invincibleTimer > 0) this.invincibleTimer = Math.max(0, this.invincibleTimer - dt);
@@ -1122,7 +1144,7 @@
           if (Math.abs(floor.y - this.ballY) < 16) {
             floor.pickups.forEach(p => {
               if (!p.collected) {
-                p.mesh.rotation.y += 0.045 * dt;
+                p.mesh.rotation.y = -this.towerGroup.rotation.y + Math.sin(performance.now() * .004) * .55;
                 p.mesh.position.y = 0.92 + Math.sin(performance.now() * 0.005 + i) * 0.12;
                 // Pickup collision
                 const dy = Math.abs((floor.y + p.mesh.position.y) - this.ballY);
@@ -1175,8 +1197,6 @@
                 this.ballVel = jumpForce * (wasSuper ? 1.05 : 0.65);
                 this.squashY = 0.50;
                 this.bounceChopPhase = 1.2;
-                this.spinVelX = 0.42;
-                this.spinVelY = 0.28;
                 this.shakeIntensity = 0.32;
                 this.triggerFlash('smash');
                 this.audio.smash();
@@ -1195,8 +1215,6 @@
                 this.ballVel = jumpForce;
                 this.squashY = 0.54;
                 this.bounceChopPhase = 1.0;
-                this.spinVelX = (this.fastTimer > 0 ? 0.34 : 0.24);
-                this.spinVelY = (Math.random() < 0.5 ? 1 : -1) * 0.16;
                 this.audio.bounce(this.streak);
                 this.addJuiceSplat(floor.group, playerAng, 0.40);
                 this.spawnBurst(0, surfaceY, CONFIG.PLAYER_ORBIT_Z, 0xff9f68, 7);
@@ -1210,8 +1228,7 @@
             this.shatterFloor(floor, false);
             this.streak++;
             if (this.streak > this.bestCombo) this.bestCombo = this.streak;
-            this.counts.floors++;
-            this.maxDepthFloor = Math.max(this.maxDepthFloor, floor.index + 1);
+
             const pts = 10 * this.streak;
             this.addScore(pts);
             this.audio.passFloor(this.streak);
@@ -1238,8 +1255,6 @@
             this.ballVel = jumpForce * 1.15;
             this.squashY = 0.52;
             this.bounceChopPhase = 1.0;
-            this.spinVelX = 0.30;
-            this.spinVelY = 0.20;
 
             // Check if landed near a glowing crystal weak point
             let hitCrystal = false;
@@ -1263,7 +1278,6 @@
             }
 
             if (this.bossData.remaining <= 0) {
-              this.audio.win();
               this.showEndScreen(true, 'You shattered all 4 Blender Crystals and beat Level 6!');
               return;
             }
@@ -1297,21 +1311,24 @@
         this.playerGroup.scale.set(sxz, sy, sxz);
         this.playerGroup.position.set(0, this.ballY, CONFIG.PLAYER_ORBIT_Z);
 
-        // Energetic bumpy mid-air flip & spin
-        this.spinRotX += this.spinVelX * dt;
-        this.spinRotY += this.spinVelY * dt;
-        this.spinVelX *= Math.pow(0.955, dt);
-        this.spinVelY *= Math.pow(0.94, dt);
-        this.playerGroup.rotation.x = this.spinRotX;
-        this.playerGroup.rotation.y = this.spinRotY;
-        this.playerGroup.rotation.z = Math.sin(this.bounceChopPhase * Math.PI * 2) * 0.28;
+        // The face tracks the camera. Lean into turns and flutter the leaf on impact.
+        this.playerGroup.rotation.set(
+          -.57 + this.ballVel * .35,
+          THREE.Math.clamp(this.towerVel * 3, -.35, .35),
+          Math.sin(this.bounceChopPhase * Math.PI * 2) * .19 - this.towerVel * 2
+        );
+        this.playerGroup.userData.leaf.rotation.z = .48 + this.ballVel * .65;
+        this.playerGroup.userData.bodyMat.emissive.setHex(
+          this.invincibleTimer > 0 && Math.floor(this.invincibleTimer/6)%2 ? 0xffdf54 : 0xff4600
+        );
 
         // Update 3D Contact Shadow on nearest floor below the fruit
         if (this.contactShadow) {
           let shadowY = this.finishY + 0.04;
           for (let i = 0; i < this.floors.length; i++) {
             const fl = this.floors[i];
-            if (!fl.passed && fl.y + 0.40 <= this.ballY) {
+            if (!fl.passed && fl.y + .40 <= this.ballY &&
+                fl.segments.some(s => playerAng >= s.angleStart && playerAng < s.angleEnd)) {
               shadowY = fl.y + 0.41;
               break;
             }
@@ -1322,13 +1339,6 @@
           this.contactShadow.scale.setScalar(shScale);
           this.contactShadow.material.opacity = Math.max(0.08, 0.48 - hAbove * 0.08);
         }
-        if (this.bgRings) {
-          this.bgRings.rotation.y -= 0.0025 * dt;
-        }
-
-        // Invincibility blink
-        this.playerGroup.visible = this.invincibleTimer <= 0 || Math.floor(this.invincibleTimer / 6) % 2 === 0;
-
         // Aura & Dynamic Light color
         const { aura, bodyMat } = this.playerGroup.userData;
         if (this.drillFloors > 0) {
@@ -1400,7 +1410,7 @@
         }
 
         // 9. Smooth Downward-Angled Camera + Micro Shake (PR #9 Framing)
-        const targetCamY = this.ballY + 4.4;
+        const targetCamY = this.ballY + 5.7;
         this.camera.position.y += (targetCamY - this.camera.position.y) * Math.min(1, CONFIG.PHYSICS.CAMERA_SMOOTHING * dt);
         let shakeX = 0, shakeY = 0;
         if (this.shakeIntensity > 0.005) {
@@ -1409,17 +1419,17 @@
           this.shakeIntensity *= Math.pow(0.84, dt);
         }
         this.camera.position.x = shakeX;
-        this.camera.position.z = 10.6;
-        this.camera.lookAt(shakeX * 0.4, this.camera.position.y - 5.2 + shakeY, 0);
+        this.camera.position.z = 10.5;
+        this.camera.lookAt(shakeX * 0.4, this.camera.position.y - 8.5 + shakeY, 0);
 
         this.updateHUD();
       }
 
       addJuiceSplat(floorGroup, localAng, yLocal) {
-        const splat = new THREE.Mesh(
-          new THREE.CircleGeometry(0.32, 12),
-          new THREE.MeshBasicMaterial({ color: 0xff8c5a, transparent: true, opacity: 0.72, depthWrite: false })
-        );
+        const last = floorGroup.userData.splat;
+        if (last) floorGroup.remove(last);
+        const splat = new THREE.Mesh(this.splatGeo,this.splatMat);
+        floorGroup.userData.splat = splat;
         splat.rotation.x = -Math.PI / 2;
         splat.position.set(Math.cos(localAng) * 2.08, yLocal, -Math.sin(localAng) * 2.08);
         floorGroup.add(splat);
@@ -1427,6 +1437,8 @@
 
       shatterFloor(floor, explosive = false) {
         floor.passed = true;
+        this.counts.floors++;
+        this.maxDepthFloor = Math.max(this.maxDepthFloor, floor.index + 1);
         this.towerGroup.remove(floor.group);
 
         const worldGroup = new THREE.Group();
@@ -1453,8 +1465,11 @@
       }
 
       spawnBurst(x, y, z, colorHex, count = 12) {
-        const geo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
-        const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+        const geo = this.burstGeo;
+        if (!this.burstMaterials.has(colorHex)) {
+          this.burstMaterials.set(colorHex,new THREE.MeshBasicMaterial({color:colorHex}));
+        }
+        const mat = this.burstMaterials.get(colorHex);
         for (let i = 0; i < count; i++) {
           const mesh = new THREE.Mesh(geo, mat);
           mesh.position.set(x, y, z);
@@ -1572,6 +1587,12 @@
       }
 
       updateHUD() {
+        // Avoid relaying out the HUD every animation frame.
+        const snapshot = [this.score, this.lives, this.maxDepthFloor, this.streak,
+          Math.ceil(this.timeLeft), this.drillFloors, this.superSmashReady,
+          Math.ceil(this.fastTimer/60), Math.ceil(this.slowTimer/60), this.hasCockroachDebuff].join('|');
+        if (this.hudSnapshot === snapshot) return;
+        this.hudSnapshot = snapshot;
         const lvlCfg = CONFIG.LEVELS[this.level - 1];
         document.getElementById('level-info').textContent = lvlCfg.name;
         const pct = Math.min(100, (this.maxDepthFloor / lvlCfg.floors) * 100);
@@ -1615,6 +1636,7 @@
       togglePause(forceState = null) {
         if (this.state !== 'playing' && this.state !== 'paused') return;
         const shouldPause = forceState !== null ? forceState : (this.state === 'playing');
+        this.audio.setPaused(shouldPause);
         this.state = shouldPause ? 'paused' : 'playing';
         this.clearSteering();
         document.getElementById('pause-screen').classList.toggle('hidden', !shouldPause);
@@ -1622,7 +1644,6 @@
 
       completeLevel() {
         this.state = 'levelcomplete';
-        this.audio.stopMusic();
         this.audio.win();
         const timeBonus = Math.floor(this.timeLeft * 5 * CONFIG.DIFFICULTY[this.difficulty].multiplier);
         this.score += timeBonus;
@@ -1751,7 +1772,8 @@
 
       showEndScreen(victory, reason = '') {
         this.state = victory ? 'victory' : 'gameover';
-        this.audio.stopMusic();
+        if (victory) this.audio.win();
+        else this.audio.gameOver();
         this.clearSteering();
         document.getElementById('vignette-fx').classList.remove('stress', 'damage', 'smash');
 
@@ -1775,20 +1797,19 @@
         });
         document.getElementById('vignette-fx').classList.remove('stress', 'damage', 'smash');
         document.getElementById('start-screen').classList.remove('hidden');
-        this.buildLevel(this.selectedStartLevel, true);
+        const container = document.getElementById('canvas-container');
+        container.classList.add('preview');
+        container.dataset.theme = CONFIG.LEVELS[this.selectedStartLevel - 1].theme;
       }
 
       // Local Leaderboard (safe try/catch for Canvas sandbox)
       getScores() {
         try {
           const raw = localStorage.getItem('fruitCraveScores_v2');
-          if (raw) return JSON.parse(raw);
+          const scores = JSON.parse(raw);
+          if (Array.isArray(scores)) return scores.filter(s => s && typeof s.name === 'string' && Number.isFinite(s.score));
         } catch (_) {}
-        return [
-          { name: 'DragonFruit', score: 4250, diff: 'HARD' },
-          { name: 'HelixHero', score: 3180, diff: 'MEDIUM' },
-          { name: 'PeachDash', score: 2140, diff: 'EASY' }
-        ];
+        return [];
       }
 
       submitScore() {
@@ -1824,12 +1845,23 @@
         const ul = document.getElementById('lb-list');
         const scores = this.getScores();
         const medals = ['🥇', '🥈', '🥉'];
-        ul.innerHTML = scores.map((s, idx) => `
-          <li class="lb-row">
-            <span>${medals[idx] || `#${idx + 1}`} ${s.name} <small style="color:#94a3b8;">(${s.diff || 'MED'})</small></span>
-            <strong style="color:#ffd166;">${Number(s.score).toLocaleString()}</strong>
-          </li>
-        `).join('');
+        ul.replaceChildren();
+        if (!scores.length) {
+          const empty = document.createElement('li');
+          empty.className = 'lb-row';
+          empty.textContent = 'Finish a run and save your first score!';
+          ul.append(empty);
+        }
+        scores.forEach((entry, i) => {
+          const row = document.createElement('li');
+          row.className = 'lb-row';
+          const label = document.createElement('span');
+          label.textContent = `${medals[i] || '#' + (i + 1)} ${entry.name} (${entry.diff || 'MED'})`;
+          const points = document.createElement('strong');
+          points.textContent = entry.score.toLocaleString();
+          row.append(label, points);
+          ul.append(row);
+        });
       }
     }
 

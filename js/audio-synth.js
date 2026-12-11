@@ -6,6 +6,12 @@ class ArcadeAudio {
     this.ctx = null;
     this.musicMuted = false;
     this.sfxMuted = false;
+    try {
+      this.musicMuted = localStorage.getItem('fruitMute.music') === 'true';
+      this.sfxMuted = localStorage.getItem('fruitMute.sfx') === 'true';
+    } catch (_) { /* Storage is optional. */ }
+    this.paused = false;
+    this.requestId = 0;
     this.currentTrack = null;
     this.stressMode = false;
     this.currentLevel = 1;
@@ -31,28 +37,55 @@ class ArcadeAudio {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
-    if (!this.chiptunePlayer && typeof ChiptuneJsPlayer !== 'undefined' && typeof ChiptuneJsConfig !== 'undefined') {
-      try {
-        this.chiptunePlayer = new ChiptuneJsPlayer(new ChiptuneJsConfig(-1));
-      } catch (_) {}
+    if (this.ctx && !this.chiptunePlayer && typeof ChiptuneJsPlayer !== 'undefined') {
+      // Music and effects must share the context unlocked by the Play gesture.
+      this.chiptunePlayer = new ChiptuneJsPlayer(new ChiptuneJsConfig(-1, 100, 0, this.ctx));
+      this.chiptunePlayer.unlock();
     }
   }
 
-  playTrackKey(key) {
-    if (this.musicMuted) return;
+  toggle(channel) {
     this.unlock();
+    const key = channel + 'Muted';
+    this[key] = !this[key];
+    try { localStorage.setItem('fruitMute.' + channel, String(this[key])); } catch (_) {}
+    if (channel === 'music') this.syncPlayback();
+    else if (!this.sfxMuted) this.bounce();
+  }
+
+  setPaused(paused) {
+    this.paused = paused;
+    this.syncPlayback();
+  }
+
+  syncPlayback() {
+    const player = this.chiptunePlayer;
+    const node = player?.currentPlayingNode;
+    if (!node) return;
+    const silent = this.paused || this.musicMuted;
+    player.musicGain.gain.value = silent ? 0 : this.tracks[this.currentTrack].gain;
+    if (silent) node.pause();
+    else node.unpause();
+  }
+
+  async playTrackKey(key) {
+    this.unlock();
+    this.stopMusic();
     const info = this.tracks[key];
     if (!info || !this.chiptunePlayer) return;
-    if (this.currentTrack === key) return;
     this.currentTrack = key;
+    const id = this.requestId;
     try {
-      this.chiptunePlayer.stop();
-      this.chiptunePlayer.load(info.file, (buffer) => {
-        if (!this.musicMuted && this.currentTrack === key) {
-          this.chiptunePlayer.play(buffer);
-        }
-      });
-    } catch (_) {}
+      const response = await fetch(info.file);
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const buffer = await response.arrayBuffer();
+      await decoderReady;
+      if (id !== this.requestId) return; // Another level or the menu superseded this load.
+      this.chiptunePlayer.play(buffer);
+      this.syncPlayback();
+    } catch (error) {
+      console.warn('Unable to play ' + info.file, error);
+    }
   }
 
   playTone(freq, duration, type = 'triangle', vol = 0.12, slideTo = null) {
@@ -136,6 +169,7 @@ class ArcadeAudio {
   }
 
   stopMusic() {
+    this.requestId++;
     this.currentTrack = null;
     if (this.chiptunePlayer) {
       try { this.chiptunePlayer.stop(); } catch (_) {}
